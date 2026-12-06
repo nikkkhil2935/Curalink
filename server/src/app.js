@@ -45,7 +45,7 @@ const configuredOrigins = (process.env.FRONTEND_URL || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
-const allowWildcardCors = configuredOrigins.length === 0 || configuredOrigins.includes('*');
+const allowWildcardCors = !isProduction && (configuredOrigins.length === 0 || configuredOrigins.includes('*'));
 const llmHealthCache = {
   status: null,
   expiresAt: 0,
@@ -75,11 +75,6 @@ app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin || allowWildcardCors || configuredOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-
-      if (isProduction) {
         callback(null, true);
         return;
       }
