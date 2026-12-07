@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import cors from 'cors';
 import { workspaceAccessStatus } from './lib/workspaceAccess.js';
-import { resolveWorkspaceOwner, ownerFilter } from './lib/sessionOwner.js';
+import { resolveWorkspaceOwner, createOwnerGuard } from './lib/sessionOwner.js';
 import Session from './models/Session.js';
 import { isAllowedOrigin } from './lib/corsPolicy.js';
 import helmet from 'helmet';
@@ -236,13 +236,7 @@ app.use('/api', (req, res, next) => {
 
 // Check ownership before any session-specific route (including export, PDF, query,
 // bookmark, and cached insights). Never infer ownership from a caller-supplied ID.
-async function requireSessionOwner(req, res, next) {
-  try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({error: 'Invalid session id'});
-    if (!await Session.exists({_id: req.params.id, ...ownerFilter(req.workspaceOwnerId)})) return res.status(404).json({error: 'Session not found'});
-    next();
-  } catch (error) { next(error); }
-}
+const requireSessionOwner = createOwnerGuard(id => mongoose.Types.ObjectId.isValid(id), filter => Session.exists(filter));
 app.use('/api/sessions/:id', (req, res, next) => {
   if (req.method === 'GET' && req.params.id.toLowerCase() === 'history' && /^\/search\/?$/i.test(req.path)) return next();
   return requireSessionOwner(req, res, next);
