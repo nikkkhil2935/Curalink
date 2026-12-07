@@ -71,6 +71,7 @@ const sessionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+sessionSchema.index({ userId: 1, updatedAt: -1 });
 sessionSchema.index({ updatedAt: -1 });
 sessionSchema.index({ createdAt: -1 });
 sessionSchema.index({ disease: 1, updatedAt: -1 });

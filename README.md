@@ -1584,3 +1584,9 @@ SOFTWARE.
 <p align="center">
   Built with evidence-first principles · Last updated 2026-04-19
 </p>
+
+## Individual research workspace access
+
+Production requires a server-side `WORKSPACE_USER_TOKEN_HASHES` JSON object mapping stable 24-character lowercase MongoDB ObjectId strings to SHA-256 digests of distinct high-entropy access tokens. Provision identities and tokens out of band; never commit tokens, put them in Vite variables, or assign legacy records to an arbitrary user. Enter the individual token in the frontend unlock screen. The token is held only in memory. Configure `VITE_API_URL` explicitly when using a separate API origin.
+
+Existing sessions with no owner are not visible in production. Back up the database and have an authorized operator establish ownership from verified records before assigning each session's userId. Do not infer ownership from the session ID or clinical content. Global analytics are disabled for individual workspaces until all aggregation and cache paths are owner-scoped. Session-specific analytics remain guarded. This change is not a complete identity lifecycle or medical compliance certification. Keep the downstream LLM/PDF service private and authenticate it separately. Local development without a registry is limited to unowned records.

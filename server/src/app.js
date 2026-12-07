@@ -3,6 +3,10 @@ import mongoose from 'mongoose';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import cors from 'cors';
+import { workspaceAccessStatus } from './lib/workspaceAccess.js';
+import { resolveWorkspaceOwner, createOwnerGuard } from './lib/sessionOwner.js';
+import Session from './models/Session.js';
+import { isAllowedOrigin } from './lib/corsPolicy.js';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import compression from 'compression';
@@ -45,7 +49,7 @@ const configuredOrigins = (process.env.FRONTEND_URL || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
-const allowWildcardCors = configuredOrigins.length === 0 || configuredOrigins.includes('*');
+
 const llmHealthCache = {
   status: null,
   expiresAt: 0,
@@ -74,12 +78,7 @@ if (trustProxyEnv !== undefined) {
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowWildcardCors || configuredOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-
-      if (isProduction) {
+      if (isAllowedOrigin(origin, configuredOrigins, isProduction)) {
         callback(null, true);
         return;
       }
@@ -210,6 +209,18 @@ async function connectMongoAtlasStrict() {
 }
 
 app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  const registry = process.env.WORKSPACE_USER_TOKEN_HASHES;
+  const result = resolveWorkspaceOwner(req.get('Authorization'), registry, isProduction);
+  const status = registry || isProduction ? result.status : workspaceAccessStatus(req.get('Authorization'), process.env.WORKSPACE_ACCESS_TOKEN, false);
+  if (status !== 200) return res.status(status).json({ error: status === 503 ? 'Workspace access is not configured' : 'Workspace access denied' });
+  req.workspaceOwnerId = result.ownerId ? new mongoose.Types.ObjectId(result.ownerId) : null;
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+app.get('/api/workspace/access', (_req, res) => res.status(204).end());
+
+app.use('/api', (req, res, next) => {
   if (req.path === '/health') {
     return next();
   }
@@ -223,6 +234,19 @@ app.use('/api', (req, res, next) => {
   return next();
 });
 
+// Check ownership before any session-specific route (including export, PDF, query,
+// bookmark, and cached insights). Never infer ownership from a caller-supplied ID.
+const requireSessionOwner = createOwnerGuard(id => mongoose.Types.ObjectId.isValid(id), filter => Session.exists(filter));
+app.use('/api/sessions/:id', (req, res, next) => {
+  if (req.method === 'GET' && req.params.id.toLowerCase() === 'history' && /^\/search\/?$/i.test(req.path)) return next();
+  return requireSessionOwner(req, res, next);
+});
+app.use('/api/analytics/sessions/:id', requireSessionOwner);
+app.use('/api/analytics', (req, res, next) => {
+  // Global aggregates contain other owners' data; disable them in scoped workspaces.
+  if (req.workspaceOwnerId && !/^\/sessions\/[a-f0-9]{24}\/breakdown\/?$/i.test(req.path)) return res.status(403).json({error: 'Global analytics are unavailable in individual workspaces'});
+  next();
+});
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/sessions', exportRoutes);
 app.use('/api/sessions', pdfRoutes);
