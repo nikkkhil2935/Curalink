@@ -16,8 +16,11 @@ jobs:
         working-directory: ${{ matrix.directory }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      # Checkout's early credential cleanup walks the existing orphaned gitlinks.
+      # Remove the read-only token before dependency scripts run instead.
+      - name: Remove checkout credentials
+        run: git config --local --unset-all "http.https://github.com/.extraheader" || true
+        working-directory: ${{ github.workspace }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -30,8 +33,11 @@ jobs:
         working-directory: client
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      # Checkout's early credential cleanup walks the existing orphaned gitlinks.
+      # Remove the read-only token before dependency scripts run instead.
+      - name: Remove checkout credentials
+        run: git config --local --unset-all "http.https://github.com/.extraheader" || true
+        working-directory: ${{ github.workspace }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
