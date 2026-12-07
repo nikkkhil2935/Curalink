@@ -1,6 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import Session from '../models/Session.js';
+import { ownerFilter } from '../lib/sessionOwner.js';
 import Message from '../models/Message.js';
 import { runRetrievalPipeline } from '../services/pipeline/orchestrator.js';
 import { buildRAGContext, buildSystemPrompt } from '../services/pipeline/contextPackager.js';
@@ -148,7 +149,7 @@ router.get('/suggestions', async (req, res, next) => {
     const sessionId = String(req.query.sessionId || '').trim();
 
     if (sessionId && mongoose.Types.ObjectId.isValid(sessionId)) {
-      const session = await Session.findById(sessionId).select('disease queryHistory').lean();
+      const session = await Session.findOne({_id: sessionId, ...ownerFilter(req.workspaceOwnerId)}).select('disease queryHistory').lean();
       if (session?.disease) {
         history.push(`${session.disease} evidence update`);
       }
@@ -156,7 +157,7 @@ router.get('/suggestions', async (req, res, next) => {
     }
 
     if (history.length < 8) {
-      const recentSessions = await Session.find({}, { disease: 1, queryHistory: 1 })
+      const recentSessions = await Session.find(ownerFilter(req.workspaceOwnerId), { disease: 1, queryHistory: 1 })
         .sort({ updatedAt: -1 })
         .limit(8)
         .lean();
