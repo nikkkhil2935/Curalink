@@ -50,5 +50,5 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
-      - key: WORKSPACE_ACCESS_TOKEN
+      - key: WORKSPACE_USER_TOKEN_HASHES
         sync: false
