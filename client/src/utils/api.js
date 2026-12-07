@@ -1,6 +1,5 @@
 import axios from 'axios';
 
-const RENDER_API_FALLBACK = 'https://curalink-api-cavd.onrender.com/api';
 const HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
 
 let cachedHealthPayload = null;
@@ -11,73 +10,42 @@ function normalizeBaseUrl(value) {
   return String(value || '').trim().replace(/\/+$/, '');
 }
 
-function isReadOnlyMethod(method) {
-  return ['get', 'head', 'options'].includes(String(method || 'get').toLowerCase());
-}
-
 function isOfflineNetworkError(error) {
   return !error?.response && typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-function isLoopbackUrl(url) {
-  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/.*)?$/i.test(String(url || ''));
+const baseURL = normalizeBaseUrl(import.meta.env.VITE_API_URL) || '/api';
+let workspaceToken = '';
+
+export function setWorkspaceToken(token) {
+  workspaceToken = token;
 }
 
-function isPlaceholderUrl(url) {
-  return /your-backend\.railway\.app/i.test(String(url || ''));
-}
+export const api = axios.create({ baseURL, timeout: 60000 });
 
-function resolveApiBaseUrl() {
-  const configured = normalizeBaseUrl(import.meta.env.VITE_API_URL);
-
-  if (!configured) {
-    return '/api';
+api.interceptors.request.use(config => {
+  // Never attach the workspace credential to an arbitrary absolute URL.
+  if (config.baseURL !== baseURL || typeof config.url !== 'string' || !config.url.startsWith('/') || config.url.startsWith('//') || config.url.includes('\\')) {
+    throw new Error('Invalid workspace API destination');
   }
-
-  if (isPlaceholderUrl(configured)) {
-    return RENDER_API_FALLBACK;
-  }
-
-  if (typeof window !== 'undefined' && window.location.protocol === 'https:' && isLoopbackUrl(configured)) {
-    return RENDER_API_FALLBACK;
-  }
-
-  return configured;
-}
-
-const baseURL = resolveApiBaseUrl();
-
-export const api = axios.create({
-  baseURL,
-  timeout: 60000
+  if (workspaceToken) config.headers.set('Authorization', 'Bearer ' + workspaceToken);
+  return config;
 });
 
-api.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const requestConfig = error?.config;
+api.interceptors.response.use(response => response, error => {
+  if (isOfflineNetworkError(error)) error.isOffline = true;
+  throw error;
+});
 
-    if (isOfflineNetworkError(error)) {
-      error.isOffline = true;
-      throw error;
-    }
-
-    const shouldRetryWithFallback =
-      requestConfig &&
-      !error?.response &&
-      !requestConfig._retryWithFallback &&
-      isReadOnlyMethod(requestConfig.method) &&
-      normalizeBaseUrl(requestConfig.baseURL) !== normalizeBaseUrl(RENDER_API_FALLBACK);
-
-    if (!shouldRetryWithFallback) {
-      throw error;
-    }
-
-    requestConfig._retryWithFallback = true;
-    requestConfig.baseURL = RENDER_API_FALLBACK;
-    return api.request(requestConfig);
+export async function verifyWorkspaceToken(token) {
+  setWorkspaceToken(token);
+  try {
+    await api.get('/workspace/access');
+  } catch (error) {
+    setWorkspaceToken('');
+    throw error;
   }
-);
+}
 
 export function extractApiError(error, fallbackMessage = 'Something went wrong. Please try again.') {
   if (error?.isOffline) {
