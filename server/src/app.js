@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import cors from 'cors';
+import { workspaceAccessStatus } from './lib/workspaceAccess.js';
 import { isAllowedOrigin } from './lib/corsPolicy.js';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -204,6 +205,14 @@ async function connectMongoAtlasStrict() {
   mongoLastError = reason;
   throw new Error(`Failed to connect to MongoDB Atlas. Attempted ${candidates.length} URI(s): ${reason}`);
 }
+
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  const status = workspaceAccessStatus(req.get('Authorization'), process.env.WORKSPACE_ACCESS_TOKEN, isProduction);
+  if (status !== 200) return res.status(status).json({ error: status === 503 ? 'Workspace access is not configured' : 'Workspace access denied' });
+  next();
+});
+app.get('/api/workspace/access', (_req, res) => res.status(204).end());
 
 app.use('/api', (req, res, next) => {
   if (req.path === '/health') {
