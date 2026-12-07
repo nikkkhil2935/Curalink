@@ -1,4 +1,5 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
+import { verifyWorkspaceToken } from '@/utils/api.js';
 import { Route, Routes } from 'react-router-dom';
 import LoadingOverlay from '@/components/ui/LoadingOverlay.jsx';
 import ErrorBoundary from '@/components/ui/ErrorBoundary.jsx';
@@ -20,6 +21,40 @@ function RouteFallback() {
 }
 
 export default function App() {
+  const [unlocked, setUnlocked] = useState(!import.meta.env.PROD);
+  const [token, setToken] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!unlocked) {
+    return (
+      <main className="app-shell token-bg token-text flex min-h-screen items-center justify-center px-6">
+        <form className="w-full max-w-md space-y-4" onSubmit={async event => {
+          event.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          setError('');
+          try {
+            await verifyWorkspaceToken(token);
+            setToken('');
+            setUnlocked(true);
+          } catch {
+            setError('Unable to unlock workspace. Check the access token or contact the operator.');
+          } finally {
+            setBusy(false);
+          }
+        }}>
+          <h1 className="text-2xl font-semibold">Unlock research workspace</h1>
+          <p>This private workspace requires an operator access token.</p>
+          <label htmlFor="workspace-token" className="block">Access token</label>
+          <input id="workspace-token" type="password" required autoComplete="off" value={token} onChange={event => setToken(event.target.value)} className="w-full rounded border p-3 text-black" />
+          {error && <p role="alert">{error}</p>}
+          <button disabled={busy} className="rounded border px-4 py-2" type="submit">{busy ? 'Checking…' : 'Unlock'}</button>
+        </form>
+      </main>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <SystemStatusBanner />
