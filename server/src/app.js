@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import cors from 'cors';
+import { isAllowedOrigin } from './lib/corsPolicy.js';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import compression from 'compression';
@@ -45,7 +46,7 @@ const configuredOrigins = (process.env.FRONTEND_URL || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
-const allowWildcardCors = !isProduction && (configuredOrigins.length === 0 || configuredOrigins.includes('*'));
+
 const llmHealthCache = {
   status: null,
   expiresAt: 0,
@@ -74,7 +75,7 @@ if (trustProxyEnv !== undefined) {
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowWildcardCors || configuredOrigins.includes(origin)) {
+      if (isAllowedOrigin(origin, configuredOrigins, isProduction)) {
         callback(null, true);
         return;
       }
