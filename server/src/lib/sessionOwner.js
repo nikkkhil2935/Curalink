@@ -19,3 +19,13 @@ export function resolveWorkspaceOwner(authorization, registry, production) {
 export function ownerFilter(ownerId) {
   return {userId: ownerId ?? null};
 }
+
+export function createOwnerGuard(isValidId, sessionExists) {
+  return async function requireSessionOwner(req, res, next) {
+    try {
+      if (!isValidId(req.params.id)) return res.status(400).json({error: 'Invalid session id'});
+      if (!await sessionExists({_id: req.params.id, ...ownerFilter(req.workspaceOwnerId)})) return res.status(404).json({error: 'Session not found'});
+      next();
+    } catch (error) { next(error); }
+  };
+}
