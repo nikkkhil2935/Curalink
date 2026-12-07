@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import axios from 'axios';
 import Session from '../models/Session.js';
+import { ownerFilter } from '../lib/sessionOwner.js';
 import Message from '../models/Message.js';
 import SourceDoc from '../models/SourceDoc.js';
 import Analytics from '../models/Analytics.js';
@@ -236,6 +237,7 @@ router.post('/', async (req, res, next) => {
     }
 
     const session = await Session.create({
+      userId: req.workspaceOwnerId,
       disease,
       intent,
       location,
@@ -361,6 +363,7 @@ router.get('/history/search', async (req, res, next) => {
         }
       },
       { $unwind: '$session' },
+      { $match: { 'session.userId': req.workspaceOwnerId ?? null } },
       { $sort: { createdAt: -1 } },
       { $limit: limit },
       {
@@ -707,7 +710,7 @@ router.get('/:id/sources/:messageId', async (req, res, next) => {
 
 router.get('/', async (req, res, next) => {
   try {
-    const sessions = await Session.find()
+    const sessions = await Session.find(ownerFilter(req.workspaceOwnerId))
       .sort({ updatedAt: -1 })
       .limit(10)
       .select('disease intent location title messageCount createdAt updatedAt');
@@ -724,7 +727,7 @@ router.delete('/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid session id' });
     }
 
-    const deletedSession = await Session.findByIdAndDelete(req.params.id);
+    const deletedSession = await Session.findOneAndDelete({ _id: req.params.id, ...ownerFilter(req.workspaceOwnerId) });
     if (!deletedSession) {
       return res.status(404).json({ error: 'Session not found' });
     }
@@ -759,10 +762,12 @@ bookmarksRouter.get('/bookmarks', async (req, res, next) => {
       ? Math.max(1, Math.min(500, requestedLimit))
       : 200;
 
+    const ownedSessionIds = await Session.distinct('_id', ownerFilter(req.workspaceOwnerId));
+    const bookmarkFilter = { role: 'assistant', isBookmarked: true, sessionId: { $in: ownedSessionIds } };
     const [totalBookmarks, bookmarkedMessages] = await Promise.all([
-      Message.countDocuments({ role: 'assistant', isBookmarked: true }),
+      Message.countDocuments(bookmarkFilter),
       Message.find(
-        { role: 'assistant', isBookmarked: true },
+        bookmarkFilter,
         {
           _id: 1,
           sessionId: 1,
@@ -784,7 +789,7 @@ bookmarksRouter.get('/bookmarks', async (req, res, next) => {
 
     const sessionIds = Array.from(new Set(bookmarkedMessages.map((message) => String(message.sessionId))));
     const sessions = await Session.find(
-      { _id: { $in: sessionIds } },
+      { _id: { $in: sessionIds }, ...ownerFilter(req.workspaceOwnerId) },
       { _id: 1, title: 1, disease: 1, updatedAt: 1 }
     ).lean();
     const sessionById = new Map(sessions.map((session) => [String(session._id), session]));
