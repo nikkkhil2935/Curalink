@@ -1584,3 +1584,7 @@ SOFTWARE.
 <p align="center">
   Built with evidence-first principles · Last updated 2026-04-19
 </p>
+
+## Private research workspace access
+
+Production APIs now require a server-side `WORKSPACE_ACCESS_TOKEN` of at least 32 characters. Generate a high-entropy value, configure it on the API service, and enter it in the production frontend unlock screen. Set `VITE_API_URL` to the intended API deployment explicitly when not using a same-origin proxy. Never put the access token in a Vite variable or commit it. The client retains the token in memory only and no longer silently routes failed requests to a different deployment. This is a single shared operator workspace, **not** per-user ownership or a multi-tenant authorization system. Do not use it for separate users' private medical data until session ownership and migration are implemented. Development without a configured token is intended for local testing only.
